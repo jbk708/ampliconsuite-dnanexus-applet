@@ -1,8 +1,9 @@
 #!/bin/bash
 set -e -x -o pipefail
-# AmpliconSuite-pipeline 0.1.0
+# AmpliconSuite-pipeline 0.2.0
 # Runs CNVkit seeding, PrepareAA/AmpliconSuite-pipeline + AmpliconArchitect, and AmpliconClassifier on one
-# tumor BAM (optionally with a matched normal). All tools come from the Docker image selected by aa_version:
+# tumor BAM (optionally with a matched normal), or with analysis_mode=grouped on a primary + relapse pair with a
+# matched normal (reanalysis only). All tools come from the Docker image selected by aa_version:
 #   original    PrepareAA @ 8284de8 (Apr 2020), AA 1.2, AC 1.1.2, CNVkit 0.9.6   (docker/Dockerfile.original)
 #   reanalysis  AmpliconSuite-pipeline 1.3.3, AA 1.4.r2, AC 1.2.0, CNVkit 0.9.6  (docker/Dockerfile.reanalysis)
 # Images are built by docker/build_images.sh and loaded from IMAGE_FOLDER in the job's project.
@@ -135,6 +136,26 @@ main() {
 
     load_image "$aa_version"
 
+    if [[ "$analysis_mode" == grouped ]]; then
+    # Grouped (reanalysis image): primary + relapse with GroupedAnalysisAmpSuite.py. CNVkit 0.9.6 paired per tumor
+    # as in single mode; the .cns files go in the group table, so the normal is not listed there.
+    # -t 1: run the tumors' AA+AC one at a time; in parallel, AC's make_input.sh temp files in the shared working
+    # directory can mix the samples. -t only affects BWA/CNVkit in the pipeline, which do not run here.
+    mv $relapse_index_path $(dirname ${relapse_bam_path})
+    local p=$bam_prefix r=$relapse_bam_prefix normal=/home/input/normal_bam/$normal_bam_name seed_path
+    SAMPLE=${p}_${r}                       # group name: tarball and tool_versions file names
+    local gdir=/home/output/$SAMPLE        # container path of $WORK_DIR/$SAMPLE
+    mkdir -p $WORK_DIR/$SAMPLE
+    run_cnvkit /home/input/bam/$bam_name                 "$normal" $gdir/$p/cnvkit_output
+    run_cnvkit /home/input/relapse_bam/$relapse_bam_name "$normal" $gdir/$r/cnvkit_output
+    printf '%s\t%s\ttumor\t%s\n' \
+        $p /home/input/bam/$bam_name                 $gdir/$p/cnvkit_output/$p.cns \
+        $r /home/input/relapse_bam/$relapse_bam_name $gdir/$r/cnvkit_output/$r.cns \
+        > $WORK_DIR/$SAMPLE/group_input.txt
+    in_container "set -e -x; cd $gdir; python3 \$PAA_SRC/GroupedAnalysisAmpSuite.py \
+        -i group_input.txt -o $gdir -t 1 --ref $ref --cngain $cngain"
+    seed_path="grouped: CNVkit 0.9.6 paired per tumor -> pipeline 1.3.3 seeds per tumor -> merged (GroupedAnalysisAmpSuite.py)"
+    else
     local tumor=/home/input/bam/$bam_name normal="" seed_path cnv_bed
     local cnvkit_dir=/home/output/$SAMPLE/cnvkit_output
     if [[ -n "$normal_bam" ]]; then
@@ -153,6 +174,7 @@ main() {
         seed_path+="; unfiltered .cns -> AmpliconSuite-pipeline --cnv_bed (its prefilter + --cngain)"
     fi
     run_amplicon_suite "$tumor" "$cnv_bed"
+    fi
 
     ## Export outputs
     mkdir -p $HOME/out/results $HOME/out/tool_versions
