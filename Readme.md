@@ -53,6 +53,9 @@ Do this once per DNAnexus project.
 | `mosek_lic` | yes | Mosek license file (`*.lic`). |
 | `cngain` | no | Seed copy-number threshold. Default `4.5`. |
 | `aa_version` | no | `original` (default) or `reanalysis`. See [Pinned versions](#pinned-versions). |
+| `analysis_mode` | no | `single` (default) or `grouped`. See [Grouped primary/relapse](#grouped-primaryrelapse). |
+| `relapse_bam` | grouped only | Relapse tumor WGS BAM. In grouped mode `bam` is the primary tumor. |
+| `relapse_index` | grouped only | Relapse BAM index. |
 
 ## Running
 Files can be given by project path or by file ID (`file-xxxx`).
@@ -95,6 +98,35 @@ done < samples.tsv
 ```
 `--brief` prints only the job ID.
 
+### Grouped primary/relapse
+`-ianalysis_mode=grouped` analyses a primary and a relapse tumor from the same patient together, with AmpliconSuite-pipeline 1.3.3's `GroupedAnalysisAmpSuite.py`:
+- CNVkit 0.9.6 runs on each tumor against the matched normal, as in paired mode.
+- Each tumor's AA seeds are made, and the two sets are merged.
+- AA and AC run on both tumors with the merged seeds.
+- AC feature similarity is computed between the two tumors.
+
+The normal is used only as the CNVkit reference; AA is not run on it. Grouped mode **requires** `-iaa_version=reanalysis`, plus `normal_bam` and `normal_index`. Without a normal, CNVkit falls back to tumor-only mode.
+```
+dx run ampliconsuite-dnanexus-applet -ianalysis_mode=grouped -iaa_version=reanalysis \
+    -ibam=/bams/P1_primary.bam -iindex=/bams/P1_primary.bam.bai \
+    -irelapse_bam=/bams/P1_relapse.bam -irelapse_index=/bams/P1_relapse.bam.bai \
+    -inormal_bam=/bams/P1_normal.bam -inormal_index=/bams/P1_normal.bam.bai \
+    -iref=GRCh38 -idata_repo=/refs/GRCh38.tar.gz -imosek_lic=/refs/mosek.lic \
+    --destination /results/grouped/P1 -y
+```
+For many patients, put one patient per line in a tab-separated file `patients.tsv`: primary BAM and index, relapse BAM and index, normal BAM and index. Then run:
+```
+while IFS=$'\t' read -r bam bai rbam rbai nbam nbai; do
+    group=$(basename "$bam" .bam)_$(basename "$rbam" .bam)
+    dx run ampliconsuite-dnanexus-applet -ianalysis_mode=grouped -iaa_version=reanalysis \
+        -ibam="$bam" -iindex="$bai" -irelapse_bam="$rbam" -irelapse_index="$rbai" \
+        -inormal_bam="$nbam" -inormal_index="$nbai" \
+        -iref=GRCh38 -idata_repo=/refs/GRCh38.tar.gz -imosek_lic=/refs/mosek.lic \
+        --destination "/results/grouped/$group" --name "AmpliconSuite $group" --brief -y < /dev/null
+done < patients.tsv
+```
+A grouped job holds three BAMs on one instance and runs AA on the two tumors one after the other. If it runs out of disk or time, pass a larger `--instance-type`.
+
 ### Monitoring
 ```
 dx find jobs --name "AmpliconSuite*"     # status of recent jobs
@@ -118,6 +150,12 @@ The tarball contains a `<sample>/` folder with:
 - `<sample>_AA_results/`: AmpliconArchitect graphs, cycles and plots.
 - AmpliconClassifier results: `<sample>_classification/` in `original` mode; in `reanalysis` mode, wherever AmpliconSuite-pipeline 1.3.3 writes them.
 - The PrepareAA / AmpliconSuite-pipeline logs and seed files.
+
+A grouped job writes `<primary>_<relapse>_outputs.tar.gz` and `<primary>_<relapse>_tool_versions.txt`. The tarball contains a `<primary>_<relapse>/` folder with:
+- `<primary>/` and `<relapse>/`: each tumor's `cnvkit_output/`, its own seeds (`<sample>_AA_CNV_SEEDS.bed`), AA results (run on the merged seeds), AC results (`<sample>_classification/`) and logs.
+- `<primary>_<relapse>_merged_AA_CNV_SEEDS.bed`: the merged seeds used for both tumors.
+- `combined_samples_feature_similarity_scores.tsv`: AC feature similarity. It lists overlapping feature pairs, including pairs from the same tumor; filter for primary-vs-relapse pairs.
+- `group_input.txt`: the group table passed to `GroupedAnalysisAmpSuite.py`.
 
 ## Pinned versions
 The `aa_version` input selects one of two Docker images, built from `docker/`:

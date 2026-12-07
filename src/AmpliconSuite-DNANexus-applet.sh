@@ -1,8 +1,9 @@
 #!/bin/bash
 set -e -x -o pipefail
-# AmpliconSuite-pipeline 0.1.0
+# AmpliconSuite-pipeline 0.2.0
 # Runs CNVkit seeding, PrepareAA/AmpliconSuite-pipeline + AmpliconArchitect, and AmpliconClassifier on one
-# tumor BAM (optionally with a matched normal). All tools come from the Docker image selected by aa_version:
+# tumor BAM (optionally with a matched normal), or with analysis_mode=grouped on a primary + relapse pair with a
+# matched normal (reanalysis only). All tools come from the Docker image selected by aa_version:
 #   original    PrepareAA @ 8284de8 (Apr 2020), AA 1.2, AC 1.1.2, CNVkit 0.9.6   (docker/Dockerfile.original)
 #   reanalysis  AmpliconSuite-pipeline 1.3.3, AA 1.4.r2, AC 1.2.0, CNVkit 0.9.6  (docker/Dockerfile.reanalysis)
 # Images are built by docker/build_images.sh and loaded from IMAGE_FOLDER in the job's project.
