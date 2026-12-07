@@ -91,6 +91,38 @@
         "reanalysis"
       ],
       "help": "original: PrepareAA (Apr 2020, 8284de8), AmpliconArchitect 1.2, AmpliconClassifier 1.1.2, CNVkit 0.9.6. reanalysis: AmpliconSuite-pipeline 1.3.3, AmpliconArchitect 1.4.r2, AmpliconClassifier 1.2.0, CNVkit 0.9.6."
+    },
+    {
+      "name": "analysis_mode",
+      "label": "analysis mode",
+      "class": "string",
+      "optional": true,
+      "default": "single",
+      "choices": [
+        "single",
+        "grouped"
+      ],
+      "help": "single: one tumor. grouped: bam (primary) and relapse_bam analysed together with GroupedAnalysisAmpSuite.py (merged seeds). grouped requires aa_version=reanalysis and normal_bam."
+    },
+    {
+      "name": "relapse_bam",
+      "label": "relapse tumor WGS",
+      "class": "file",
+      "optional": true,
+      "patterns": [
+        "*.bam"
+      ],
+      "help": "Relapse tumor bam file. grouped mode only."
+    },
+    {
+      "name": "relapse_index",
+      "label": "relapse tumor WGS index",
+      "class": "file",
+      "optional": true,
+      "patterns": [
+        "*.bai"
+      ],
+      "help": "Index for the relapse bam file. grouped mode only."
     }
   ],
   "outputSpec": [
