@@ -183,7 +183,7 @@ The flat CNVkit references and `noAlt` contig lists come from the PrepareAA `828
 
 ## Data repo
 `data_repo` is the AmpliconArchitect data repo for one reference, as a `.tar.gz` that unpacks to a single `<ref>/` folder (`hg19/`, `GRCh37/` or `GRCh38/`). The job unpacks it and adds a writable `coverage.stats` file.
-- The reference FASTA must use the AA data repo name: `hg19full.fa`, `human_g1k_v37.fasta` or `hg38full.fa`. Paired mode builds the CNVkit reference from it.
+- Paired mode builds the CNVkit reference from the FASTA named on the `fa_file` line of `<ref>/file_list.txt`. That is the same FASTA AA uses; in current GRCh38 data repos it is `GCA_000001405.15_GRCh38_no_alt_analysis_set.fa`.
 - AmpliconClassifier and AmpliconSuite-pipeline 1.3.3 read `<ref>/file_list.txt`, which current AA data repo releases include.
 - In `original` mode the job adds PrepareAA's own reference files (`<ref>_noAlt.fa.fai`, `dummy_ploidy.vcf` and others) where they are missing. Existing files are never overwritten.
 
