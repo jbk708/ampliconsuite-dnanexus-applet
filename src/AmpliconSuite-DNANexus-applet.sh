@@ -20,7 +20,8 @@ IMAGE_FOLDER=/ampliconsuite_images   # must match docker/build_images.sh
 NTHREADS=8
 CNSIZE_MIN=50000                     # PrepareAA default seed size filter (bp)
 
-# Reference FASTA names in the AA data repo, as in PrepareAA @ 8284de8 (refFnames).
+# References supported by PrepareAA @ 8284de8 (its refFnames). Used only to validate ref: current data repos name
+# the FASTA differently, so run_cnvkit reads it from <ref>/file_list.txt.
 declare -A REF_FASTA=([hg19]=hg19full.fa [GRCh37]=human_g1k_v37.fasta [GRCh38]=hg38full.fa)
 
 # load_image CONFIG
@@ -47,7 +48,8 @@ in_container() {
 # run_cnvkit TUMOR NORMAL OUTDIR
 #   CNVkit 0.9.6 batch + segment (container paths); writes OUTDIR/<tumor basename>.cns.
 #   NORMAL empty: flat reference from PrepareAA @ 8284de8, same commands as its run_cnvkit().
-#   NORMAL set: reference built from the matched normal on the noAlt contigs of the data repo FASTA.
+#   NORMAL set: reference built from the matched normal on the noAlt contigs of the data repo FASTA: the fa_file
+#   entry of <ref>/file_list.txt, the same FASTA AA and AmpliconSuite-pipeline use.
 run_cnvkit() {
     local tumor=$1 normal=$2 outdir=$3 base
     base=$(basename "$tumor" .bam)
@@ -55,7 +57,8 @@ run_cnvkit() {
     if [[ -z "$normal" ]]; then
         cmd+="cnvkit.py batch -m wgs -y -r \$PAA_REFS/$ref/${ref}_cnvkit_filtered_ref.cnn -p $NTHREADS -d $outdir $tumor; "
     else
-        cmd+="samtools faidx /home/data_repo/$ref/${REF_FASTA[$ref]} \$(cut -f1 \$PAA_REFS/$ref/${ref}_noAlt.fa.fai) > /home/output/tmp/ref_noAlt.fa; "
+        local fasta; fasta=$(awk '$1 == "fa_file" { print $2 }' "$AA_DATA_REPO/$ref/file_list.txt")
+        cmd+="samtools faidx /home/data_repo/$ref/$fasta \$(cut -f1 \$PAA_REFS/$ref/${ref}_noAlt.fa.fai) > /home/output/tmp/ref_noAlt.fa; "
         cmd+="cnvkit.py batch $tumor --normal $normal -m wgs --fasta /home/output/tmp/ref_noAlt.fa -p $NTHREADS -d $outdir; "
     fi
     cmd+="cnvkit.py segment $outdir/$base.cnr -p $NTHREADS -o $outdir/$base.cns"
